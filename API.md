@@ -1,0 +1,34 @@
+# API
+
+The PWA uses the JSON API under `/api` with its session cookie (Laravel Sanctum). Native apps will use tokens later. All logic lives in the backend; the API returns the same data the web pages use.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/me` | Signed-in account, its member and family |
+| GET | `/api/modules` | Active modules in navigation order: `key`, translated `label`, `web_path`, `api_prefix` |
+| GET | `/api/family` | Family |
+| POST | `/api/family` | Create a family (`family_name`, `name`) |
+| PATCH | `/api/family` | Rename (`name`, parents only) |
+| GET | `/api/members` | Members; `?since=<ISO 8601>` returns changes since then, including removed members (`deleted_at`) |
+| POST | `/api/members` | Add (`name`, `role`: `parent`/`child`, optional `id` as UUID for offline creation) |
+| PATCH | `/api/members/{id}` | Change `name`/`role` |
+| DELETE | `/api/members/{id}` | Remove (soft delete) |
+| POST | `/api/members/{id}/invitation` | Invite an `email` into the member |
+| GET | `/api/tasks` | Tasks; `?since=<ISO 8601>` returns changes since then, including deleted tasks (`deleted_at`) |
+| POST | `/api/tasks` | Create (`title`, optional `notes`, `due_on` as `YYYY-MM-DD`, `assignee_id`, `id` as UUID for offline creation). Sending the same `id` again returns the existing task (200) instead of a duplicate. |
+| PATCH | `/api/tasks/{id}` | Change `title`, `notes`, `due_on`, `assignee_id` (creator or parent) |
+| DELETE | `/api/tasks/{id}` | Delete (soft delete; creator or parent) |
+| PUT | `/api/tasks/{id}/done` | Tick off (any family member). Ticking off a done task changes nothing. |
+| DELETE | `/api/tasks/{id}/done` | Reopen (any family member) |
+| POST | `/api/push-subscriptions` | Save the browser's push subscription (`endpoint`, `keys.p256dh`, `keys.auth`, optional `content_encoding`). Only endpoints of known push services. |
+| DELETE | `/api/push-subscriptions` | Remove it (`endpoint`) |
+
+## Offline sync
+
+Records use UUIDs chosen by the server or the client, `updated_at` and soft deletes. A client stores `meta.server_time` from the last sync and asks for `?since=` that value next time. Members and tasks of other families answer 404.
+
+All writes are idempotent, so an offline client can replay its queue after a lost connection: creating with the same `id`, ticking off twice or reopening twice gives the same result. A 404 on replay means the task was deleted meanwhile; the client drops that change.
+
+## API parity
+
+Native apps must be able to do everything the browser can. `tests/Feature/ApiParityTest.php` lists every web route of the app: it is either a pure page, or names its API counterpart. A new web route fails the test until it has one. Still missing (next step of the FamilyOS rename): magic-link sign-in with tokens for apps, accepting invitations and sign-out/revoke through the API.
